@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legendre Charge – Bornes Bassens (démo)</title>
+<meta name="theme-color" content="#003B5C">
+<style>
+:root{--bg:#F6F8FA;--card:#fff;--tx:#1F2D3A;--mu:#5A6B7B;--bd:#D5DDE5;--bl:#003B5C;--g:#00B050;--r:#E53935;--o:#FF9800}
+@media (prefers-color-scheme:dark){:root{--bg:#121A21;--card:#1C2731;--tx:#E8EEF3;--mu:#9AA9B7;--bd:#2E3B47;--bl:#2F7DB0}}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Calibri,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+main{max-width:900px;margin:0 auto;padding:14px}
+.hd{background:#003B5C;color:#fff;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+.hd b{font-size:18px}.hd small{opacity:.85}
+.sim{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;font-size:13px;color:var(--mu)}
+.sim input[type=range]{flex:1;min-width:140px}
+.sim input[type=text]{border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:6px;padding:4px 8px;width:150px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0}
+.cd{background:var(--card);border:1px solid var(--bd);border-left:8px solid var(--g);border-radius:10px;padding:10px 12px;min-height:96px}
+.cd h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:6px}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.cd p{margin:2px 0;font-size:13px}
+.btn{width:100%;border:0;border-radius:10px;padding:13px;font-size:15px;font-weight:600;cursor:pointer;margin-top:8px}
+.pri{background:var(--bl);color:#fff}.sec{background:var(--card);color:var(--tx);border:1px solid var(--bd)}
+.btn:focus-visible,.sm:focus-visible,td button:focus-visible{outline:3px solid var(--o);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.sm{border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:6px;padding:4px 8px;cursor:pointer}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+.box h4{margin:0 0 8px;color:var(--bl);font-size:14px;letter-spacing:.5px}
+@media (prefers-color-scheme:dark){.box h4{color:#7DB8E0}}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:center;padding:2px}
+td button{width:100%;border:0;border-radius:5px;padding:4px 0;cursor:pointer;font-weight:700;color:#fff}
+.f{background:var(--g)}.x{background:var(--r)}.p{background:#9AA5B1;cursor:default}
+.msg{margin-top:8px;font-size:13px;padding:8px 10px;border-radius:8px;display:none}.msg.on{display:block}
+.ok{background:#E3F6EA;color:#0B5D2A}.er{background:#FDE7E6;color:#8C1D1A}.nt{background:#FFF1DC;color:#7A4800}
+.lg{font-size:11px;color:var(--mu);margin-top:6px}
+footer{font-size:11px;color:var(--mu);text-align:center;margin:16px 0}
+</style>
+</head>
+<body>
+<main>
+  <div class="hd"><b>⚡ BORNES BASSENS</b><small id="maj"></small></div>
+  <div class="sim">
+    <label for="rng">Heure simulée :</label>
+    <input id="rng" type="range" min="420" max="1200" step="5">
+    <button type="button" class="sm" id="p15">+15 min</button>
+    <label for="usr">Utilisateur :</label>
+    <input id="usr" type="text" value="Erwan Leroux" maxlength="40">
+    <button type="button" class="sm" id="rst">Réinitialiser</button>
+  </div>
+  <div class="cards" id="cards"></div>
+  <button type="button" class="btn pri" id="res"></button>
+  <button type="button" class="btn sec" id="lib">Libérer ma place</button>
+  <div class="msg" id="msg" aria-live="polite"></div>
+  <div class="grid2">
+    <div class="box"><h4>PLANNING DU JOUR</h4>
+      <table><thead><tr><th></th><th>B1</th><th>B2</th><th>B3</th></tr></thead><tbody id="pl"></tbody></table>
+      <div class="lg">✔ libre (cliquer pour réserver 2h dès ce créneau) · ✖ occupé · gris = passé</div>
+    </div>
+    <div class="box"><h4>MON STATUT</h4><div id="st" aria-live="polite"></div></div>
+  </div>
+  <footer>Maquette de démonstration – données stockées localement dans le navigateur. La version de production repose sur Power Apps + SharePoint (voir README).</footer>
+</main>
+<script>
+(function(){
+  var q=function(i){return document.getElementById(i)};
+  var KEY='legendre-charge-demo';
+  var C={g:'#00B050',r:'#E53935',o:'#FF9800'};
+  var OPEN=480, CLOSE=1200, MAXD=240, MIND=30, DEF=120; // minutes : 08h, 20h, 4h, 30min, 2h
+  var d=new Date(), now=Math.round(Math.min(1170,Math.max(OPEN,d.getHours()*60+d.getMinutes()))/5)*5;
+  var res=[], nid=1, notified={};
+
+  function me(){return (q('usr').value||'').trim()||'Utilisateur'}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify({day:new Date().toDateString(),res:res,nid:nid}))}catch(e){}}
+  function load(){try{var o=JSON.parse(localStorage.getItem(KEY));if(o&&o.day===new Date().toDateString()&&Array.isArray(o.res)){res=o.res;nid=o.nid||res.length+1;return true}}catch(e){}return false}
+  function add(b,u,s,e){res.push({id:nid++,b:b,u:u,s:s,e:e});save()}
+  function seed(){res=[];nid=1;
+    if(now-150>=OPEN)add(1,'Marc Leroy',now-150,now-30);
+    add(2,'Julie Martin',Math.max(OPEN,now-40),Math.min(CLOSE,now+78));
+    add(3,'Paul Durand',Math.max(OPEN,now-100),Math.min(CLOSE,now+18));}
+  function f(m){m=Math.max(0,Math.round(m));var h=Math.floor(m/60),mi=m%60;return(h<10?'0':'')+h+'h'+(mi<10?'0':'')+mi}
+  function dur(m){m=Math.round(m);return m>=60?Math.floor(m/60)+'h'+String(m%60).padStart(2,'0')+' restant':m+' min restant'}
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function cur(b){return res.find(function(r){return r.b===b&&r.s<=now&&r.e>now})}
+  function overlap(b,s,e){return res.some(function(r){return r.b===b&&r.s<e&&r.e>s})}
+  function mine(){var u=me();return res.find(function(r){return r.u===u&&r.e>now})}
+  function show(t,c){var m=q('msg');m.textContent=t;m.className='msg on '+c}
+
+  function nextAvail(){var best=null;[1,2,3].forEach(function(b){var c=cur(b),t=c?c.e:now,e=Math.min(t+DEF,CLOSE);
+    if(e-t<MIND)return;
+    if(res.some(function(r){return r.b===b&&r!==c&&r.s<e&&r.e>t}))return;
+    if(!best||t<best.t)best={t:t,b:b,e:e}});return best}
+  function freeNow(){var e=Math.min(now+DEF,CLOSE);for(var b=1;b<=3;b++){if(!overlap(b,now,e))return{b:b,s:now,e:e}}return null}
+
+  function check(){
+    if(mine()){show("Vous disposez déjà d'une réservation active.",'er');return false} // R1
+    if(now<OPEN){show('Réservations possibles à partir de 08h00.','er');return false}  // R4
+    return true}
+
+  function reserve(){if(!check())return;var fr=freeNow();
+    if(fr){
+      if(fr.e-fr.s<MIND){show('Créneau restant inférieur à 30 minutes (fin à 20h00).','er');return} // R3
+      add(fr.b,me(),fr.s,fr.e);show('Borne '+fr.b+' réservée de '+f(fr.s)+' à '+f(fr.e)+'.','ok')
+    }else{
+      var n=nextAvail();if(!n){show("Aucune disponibilité aujourd'hui.",'er');return}
+      add(n.b,me(),n.t,n.e);show('Réservation planifiée : Borne '+n.b+' de '+f(n.t)+' à '+f(n.e)+'.','ok')
+    }
+    render()}
+
+  function slot(b,h){if(!check())return;
+    var s=Math.max(h*60,now),e=Math.min(s+DEF,CLOSE,s+MAXD);
+    res.forEach(function(r){if(r.b===b&&r.s>=s&&r.s<e)e=Math.min(e,r.s)});
+    if(overlap(b,s,e)||e-s<MIND){show('Créneau indisponible ou inférieur à 30 minutes.','er');return}
+    add(b,me(),s,e);show('Borne '+b+' réservée de '+f(s)+' à '+f(e)+'.','ok');render()}
+
+  function release(){var m=mine();if(!m)return;
+    if(m.s>now){res.splice(res.indexOf(m),1);show('Réservation planifiée annulée.','ok')}
+    else{m.e=now;m.lib=true;show('Borne '+m.b+' libérée, merci !','ok')} // R5
+    save();render()}
+
+  function render(){
+    q('rng').value=now;q('maj').textContent='Mise à jour : '+f(now);
+    var cs=q('cards');cs.innerHTML='';
+    [1,2,3].forEach(function(b){var c=cur(b),col=C.g,h='<p><b>Libre</b></p>';
+      if(c){var left=c.e-now;col=left<=30?C.o:C.r;
+        h='<p><b>'+esc(c.u)+(c.u===me()?' (moi)':'')+'</b></p><p>Fin '+f(c.e)+'</p><p>'+dur(left)+'</p>'}
+      var el=document.createElement('div');el.className='cd';el.style.borderLeftColor=col;
+      el.innerHTML='<h3><span class="dot" style="background:'+col+'"></span>BORNE '+b+'</h3>'+h;cs.appendChild(el)});
+
+    var fr=freeNow(),n=fr?null:nextAvail(),bt=q('res');
+    bt.textContent=fr?'Réserver 2h maintenant':n?'Réserver dès '+f(n.t)+' – Borne '+n.b:'Aucune disponibilité';
+    bt.disabled=(!fr&&!n)||now>=CLOSE-MIND;
+
+    var m=mine();q('lib').disabled=!m;
+    q('lib').textContent=m&&m.s>now?'Annuler ma réservation planifiée':'Libérer ma place';
+
+    var pl=q('pl');pl.innerHTML='';
+    for(var hr=8;hr<20;hr++){var tr=document.createElement('tr');tr.innerHTML='<th>'+f(hr*60)+'</th>';
+      [1,2,3].forEach(function(b){var td=document.createElement('td'),btn=document.createElement('button');btn.type='button';
+        var occ=overlap(b,hr*60,hr*60+60),past=hr*60+60<=now;
+        btn.textContent=occ?'✖':'✔';btn.className=past?'p':occ?'x':'f';
+        btn.setAttribute('aria-label','Borne '+b+' '+f(hr*60)+(occ?' occupée':' libre'));
+        if(!past&&!occ){(function(bb,hh){btn.addEventListener('click',function(){slot(bb,hh)})})(b,hr)}else btn.disabled=true;
+        td.appendChild(btn);tr.appendChild(td)});
+      pl.appendChild(tr)}
+
+    q('st').innerHTML=m?(m.s>now?'🕒 <b>Réservation planifiée</b>':'✅ <b>Réservation en cours</b>')+'<br>Borne '+m.b+'<br>'+f(m.s)+' → '+f(m.e):'Aucune réservation active.';
+
+    if(m&&m.s<=now&&m.e-now<=10&&m.e>now&&!notified[m.id]){notified[m.id]=1;
+      show('🔔 Teams : Votre réservation de borne se termine dans 10 minutes. Merci de déplacer votre véhicule.','nt')}
+  }
+
+  q('rng').addEventListener('input',function(){now=Math.min(CLOSE,Math.max(420,parseInt(this.value,10)||OPEN));render()});
+  q('p15').addEventListener('click',function(){now=Math.min(CLOSE,now+15);render()});
+  q('usr').addEventListener('change',render);
+  q('rst').addEventListener('click',function(){seed();q('msg').className='msg';render()});
+  q('res').addEventListener('click',reserve);
+  q('lib').addEventListener('click',release);
+  if(!load())seed();
+  render();
+})();
+</script>
+</body>
+</html>
